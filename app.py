@@ -89,18 +89,28 @@ def login():
         time.sleep(2)
     return render_template("login.html", p=profile())
 
-@app.route("/admin", methods=["GET","POST"])
-def admin():
+PAGES = {"profile": ["profile"], "about": ["education", "other"], "experience": ["experience"],
+         "research": ["paper"], "skills": ["software", "office", "programming", "language"], "requests": []}
+
+@app.route("/admin")
+def admin_start():
+    return redirect("/admin/profile" if session.get("admin") else "/login")
+
+@app.route("/admin/<page>", methods=["GET","POST"])
+def admin(page):
     if not session.get("admin"): return redirect("/login")
+    if page not in PAGES: abort(404)
+    kinds = PAGES[page]
     edit = request.args.get("edit", type=int)
     it = db.get_or_404(Item, edit) if edit else None
-    kind = it.kind if it else request.args.get("kind", "experience")
+    kind = it.kind if it else request.args.get("kind", kinds[0] if kinds else "")
+    if kinds and kind not in kinds: abort(404)
     if kind == "profile": it = profile()
     if request.method == "POST":
         if "delete" in request.form:
             x = db.get_or_404(Item, int(request.form["delete"]))
             if x.kind != "profile": db.session.delete(x)
-        elif kind in SCHEMA:
+        elif kind in kinds:
             it = it or Item(kind=kind)
             it.data = {n: request.form.get(n, "").strip() for n,_,t in SCHEMA[kind][1] if t != "file"}
             up = request.files.get("file")
@@ -110,8 +120,9 @@ def admin():
                 it.filename, it.blob = name, up.read()
             db.session.add(it)
         db.session.commit()
-        return redirect("/admin?kind=" + kind)
-    return render_template("admin.html", p=profile(), schema=SCHEMA, kind=kind, it=it, rows=items(kind), reqs=items("request"))
+        return redirect("/admin/" + page + ("?kind=" + kind if kind else ""))
+    return render_template("admin.html", p=profile(), schema=SCHEMA, page=page, pages=PAGES, kinds=kinds,
+        kind=kind, it=it, rows=items(kind), reqs=items("request"))
 
 T = {}
 T["base.html"] = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
@@ -166,18 +177,18 @@ T["experience.html"] = """{% extends "base.html" %}{% block m %}<h2>{{d.title}}<
 
 T["login.html"] = """{% extends "base.html" %}{% block m %}<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><input type="password" name="password" placeholder="Admin password" required><button>Log in</button></form>{% endblock %}"""
 
-T["admin.html"] = """{% extends "base.html" %}{% block m %}<h2>Dashboard</h2>
-<form><select name="kind" onchange="this.form.submit()">{% for k,v in schema.items() %}<option value="{{k}}" {{"selected" if k==kind}}>{{v[0]}}</option>{% endfor %}</select></form>
-{% if kind in schema %}<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{session.csrf}}">
+T["admin.html"] = """{% extends "base.html" %}{% block m %}<h2>Dashboard: {{page|title}}</h2>
+<p>{% for n in pages %}<a class="btn" href="/admin/{{n}}" {% if n==page %}style="background:#3fd8ff"{% endif %}>{{n|title}}</a> {% endfor %}</p>
+{% if kinds|length > 1 %}<form><select name="kind" onchange="this.form.submit()">{% for k in kinds %}<option value="{{k}}" {{"selected" if k==kind}}>{{schema[k][0]}}</option>{% endfor %}</select></form>{% endif %}
+{% if kind %}<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{session.csrf}}">
 {% for n,l,t in schema[kind][1] %}{% set v = it.data.get(n,"") if it else "" %}<label>{{l}}
 {% if t=="area" %}<textarea name="{{n}}" rows="4">{{v}}</textarea>{% elif t=="select" %}<select name="{{n}}">{% for o in ["Internship","Job"] %}<option {{"selected" if o==v}}>{{o}}</option>{% endfor %}</select>
 {% elif t=="file" %}<input type="file" name="file">{% if it and it.filename %}<small>Current: {{it.filename}}</small>{% endif %}
 {% else %}<input name="{{n}}" type="{{t}}" value="{{v}}" {% if t=="number" %}min="0" max="10" step="0.5" required{% endif %}>{% endif %}</label>{% endfor %}
-<button>Save</button></form>{% endif %}
-{% if kind!="profile" %}{% for i in rows %}<div class="item"><a href="/admin?edit={{i.id}}">Edit: {{i.data.title or i.data.company or i.data.school or i.data.name}}</a>
-<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{i.id}}" onclick="return confirm('Delete?')">Delete</button></form></div>{% endfor %}{% endif %}
-<h2>Paper requests</h2>{% for r in reqs %}<div class="item">{{r.data.paper}}<br>{{r.data.name}}, {{r.data.email}}<br>{{r.data.message}}
-<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{r.id}}">Delete</button></form></div>{% else %}<p>None yet.</p>{% endfor %}{% endblock %}"""
+<button>Save</button></form>{% if kind!="profile" %}{% for i in rows %}<div class="item"><a href="/admin/{{page}}?edit={{i.id}}">Edit: {{i.data.title or i.data.company or i.data.school or i.data.name}}</a>
+<form method="post" action="/admin/{{page}}?kind={{kind}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{i.id}}" onclick="return confirm('Delete?')">Delete</button></form></div>{% endfor %}{% endif %}
+{% else %}{% for r in reqs %}<div class="item">{{r.data.paper}}<br>{{r.data.name}}, {{r.data.email}}<br>{{r.data.message}}
+<form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{r.id}}">Delete</button></form></div>{% else %}<p>No requests yet.</p>{% endfor %}{% endif %}{% endblock %}"""
 
 T["cv.html"] = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV {{p.data.name}}</title>
 <style>body{max-width:780px;margin:auto;padding:24px;font:15px/1.5 Georgia,serif;background:#fff;color:#111}h2{border-bottom:1px solid #111;font-size:1.1rem}.pre{white-space:pre-line}@media print{button{display:none}}</style>
