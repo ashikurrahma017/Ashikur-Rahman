@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Your Name, Portfolio</title>
+<meta name="claude:search" content="Ashikur Rahman’s black portfolio website as a civil engineering graduate, with pages for about, research, experience, skills, resume and contact. It has an interactive star-network background, a photo frame with moving rings and a mobile menu.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,800&family=Figtree:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:dark;--bg:#000;--fg:#f5f5f7;--mute:#a1a1aa;--line:#262630;--a:#8b7bff;--b:#3fd8ff;--c:#ff6fb5;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+*{box-sizing:border-box;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{background:var(--bg);color:var(--fg);font:17px/1.65 Figtree,system-ui,sans-serif}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);background:#000;z-index:10}
+canvas{position:fixed;inset:0;width:100%;height:100%;pointer-events:none;opacity:.55}
+header{position:sticky;top:env(safe-area-inset-top,0px);z-index:5;background:#000e;border-bottom:1px solid var(--line)}
+.bar{max-width:960px;margin:auto;padding:12px 20px;display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px}
+a{color:inherit}
+.logo{font:800 20px "Bricolage Grotesque",sans-serif;text-decoration:none}
+nav{display:flex;gap:4px;flex-wrap:wrap}
+nav a{text-decoration:none;color:var(--mute);padding:6px 12px;border-radius:99px}
+nav a[aria-current]{background:var(--fg);color:#000}
+#menu{display:none}
+main{position:relative;max-width:960px;margin:auto;padding:56px 20px;min-height:75vh}
+section{display:none}section.on{display:block}
+h1,h2,h3{font-family:"Bricolage Grotesque",system-ui,sans-serif;line-height:1.1}
+h1{font-size:clamp(3rem,12vw,7.5rem);font-weight:800;letter-spacing:-.03em;background:linear-gradient(90deg,var(--a),var(--b),var(--c),var(--a));background-size:300%;-webkit-background-clip:text;background-clip:text;color:transparent;animation:flow 9s linear infinite;padding-bottom:8px}
+@keyframes flow{to{background-position:300%}}
+h2{font-size:clamp(2rem,7vw,3.2rem);margin-bottom:28px}
+h3{font-size:1.3rem;margin-bottom:6px}
+p{max-width:65ch;color:var(--mute)}
+.lead{font-size:1.25rem;color:var(--fg);margin:20px 0 32px}
+.btn{display:inline-block;padding:12px 22px;border-radius:99px;border:1px solid var(--line);background:#000;color:var(--fg);font:600 16px Figtree,sans-serif;text-decoration:none;cursor:pointer;margin:0 8px 8px 0}
+.btn.main{background:var(--fg);color:#000}
+.btn:hover{border-color:var(--b)}
+.item{border-top:1px solid var(--line);padding:24px 0}
+.item small{color:var(--b);font-size:.9rem}
+.skills{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:24px}
+.hero{display:flex;gap:40px;align-items:center;flex-wrap:wrap-reverse}.hero>div:first-child{flex:1 1 360px}
+.hero h1{font-size:clamp(2.8rem,9vw,5.2rem)}
+.photo{position:relative;width:min(280px,72vw);aspect-ratio:1;margin:auto;border-radius:50%;border:3px solid var(--a);display:grid;place-items:center;font:800 4rem "Bricolage Grotesque",sans-serif;box-shadow:0 0 50px #8b7bff55}
+.photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
+.ring{position:absolute;width:64px;height:64px;border:3px solid var(--b);border-radius:50%;left:-12%;top:14%;box-shadow:0 0 16px var(--b);animation:roam 6s linear infinite}
+.ring:nth-of-type(2){top:42%;width:44px;height:44px;border-color:var(--c);box-shadow:0 0 16px var(--c);animation-delay:-2s}
+.ring:nth-of-type(3){top:68%;width:30px;height:30px;border-color:var(--a);box-shadow:0 0 16px var(--a);animation-delay:-4s}
+@keyframes roam{0%{left:-12%;opacity:0}15%,85%{opacity:1}100%{left:92%;opacity:0}}
+.tags{display:flex;flex-wrap:wrap;gap:8px;margin:12px 0 28px}.tags span{border:1px solid var(--line);border-radius:99px;padding:6px 14px;background:#000}
+footer{position:relative;background:#000;border-top:2px solid;border-image:linear-gradient(90deg,var(--a),var(--b),var(--c)) 1}
+.foot{max-width:960px;margin:auto;padding:40px 20px 24px;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:28px}
+.foot a{display:block;color:var(--mute);text-decoration:none;padding:2px 0}.foot a:hover{color:var(--b)}
+.copy{text-align:center;font-size:.9rem;padding:0 20px 24px;max-width:none}
+:focus-visible{outline:2px solid var(--b);outline-offset:3px}
+@media(max-width:700px){#menu{display:block;margin:0}nav{display:none;width:100%;flex-direction:column}nav.open{display:flex}}
+@media(prefers-reduced-motion:reduce){h1{animation:none}.ring{animation:none;display:none}}
+@media print{header,footer,canvas,.btn,.ring{display:none}body{background:#fff;color:#000}p,.item small{color:#333}}
+</style>
+</head>
+<body>
+<canvas id="sky" aria-hidden="true"></canvas>
+<header><div class="bar">
+<a class="logo" href="#home">Ashikur Rahman</a>
+<button class="btn" id="menu" aria-expanded="false">Menu</button>
+<nav id="nav">
+<a href="#home">Home</a><a href="#about">About</a><a href="#research">Research</a><a href="#internships">Experience</a><a href="#skills">Skills</a><a href="#resume">Resume</a><a href="#contact">Contact</a>
+</nav>
+</div></header>
+<main>
+
+<section data-v="home">
+<div class="hero"><div>
+<h1>Ashikur Rahman</h1>
+<p class="lead">Civil engineering graduate from NIT Silchar, from Rangpur, Bangladesh. I’m looking for MSc or PhD opportunities.</p>
+<a class="btn main" href="#research">See my research</a><a class="btn" href="#resume">View my resume</a>
+</div>
+<div class="photo" role="img" aria-label="Photo of Ashikur Rahman">AR<img src="photo.jpg" alt="" style="position:absolute;inset:0" onerror="this.remove()"><i class="ring"></i><i class="ring"></i><i class="ring"></i></div>
+</div>
+</section>
+
+<section data-v="about">
+<h2>About me</h2>
+<p class="lead">I’m a civil engineering graduate of the National Institute of Technology (NIT) Silchar, originally from Rangpur, Bangladesh.</p>
+<p>I have interned with railway, public works, energy and consultancy organisations, and I have also worked in software development and virtual assistance. I’m now looking for MSc or PhD opportunities at well-regarded universities.</p>
+</section>
+
+<section data-v="research">
+<h2>Research papers</h2>
+<div class="item"><h3>Paper details coming soon</h3><p>Titles, venues and short summaries of my research papers will appear here.</p></div>
+</section>
+
+<section data-v="internships">
+<h2>Internships</h2>
+<div class="item"><h3>Northeast Frontier Railway (Indian Railways)</h3><small>Silchar</small></div>
+<div class="item"><h3>Public Works Department (PWD)</h3><small>Silchar, 3 months</small></div>
+<div class="item"><h3>Oil and Natural Gas Corporation (ONGC)</h3><small>Silchar, 3 months</small></div>
+<div class="item"><h3>RF Constructions and Consultancy</h3><small>Internship</small></div>
+<div class="item"><h3>SN Bose Internship</h3><small>NIT Silchar</small></div>
+<h2 style="margin-top:48px">Work experience</h2>
+<div class="item"><h3>Software Developer and Virtual Assistant</h3><small>VIMBISO, UK, 2 years</small></div>
+<div class="item"><h3>Virtual Assistant</h3><small>MOYO BEAUTY</small></div>
+</section>
+
+<section data-v="skills">
+<h2>Skills</h2>
+<h3>Engineering and design software</h3><div class="tags"><span>STAAD.Pro</span><span>AutoCAD</span><span>Render</span></div>
+<h3>Office</h3><div class="tags"><span>MS Office</span><span>Excel</span><span>PowerPoint</span></div>
+<h3>Programming and web</h3><div class="tags"><span>Python</span><span>C</span><span>C++</span><span>C#</span><span>PHP</span><span>Django</span></div>
+</section>
+
+<section data-v="resume">
+<h2>Resume</h2>
+<div class="item"><h3>Education</h3><p>Civil Engineering, NIT Silchar. CGPA 6.48/10.</p><p>HSC, Rangpur Government College, 2019. GPA 5.00.</p></div>
+<div class="item"><h3>Experience</h3><p>Internships at NF Railway, PWD, ONGC, RF Constructions and Consultancy, and the SN Bose Internship. Work at VIMBISO (UK) and MOYO BEAUTY. See <a href="#internships">experience</a>.</p></div>
+<div class="item"><h3>Research</h3><p>See the <a href="#research">research page</a>.</p></div>
+</section>
+
+<section data-v="contact">
+<h2>Contact me</h2>
+<p class="lead">I’m open to MSc and PhD positions, research roles and collaborations.</p>
+<a class="btn main" href="mailto:you@example.com">you@example.com</a>
+<p>Add your LinkedIn, Google Scholar and GitHub links here.</p>
+</section>
+</main>
+<footer><div class="foot">
+<div><h3>Ashikur Rahman</h3><p>Civil engineer from Rangpur, Bangladesh, seeking MSc or PhD opportunities.</p></div>
+<div><h3>Explore</h3><a href="#about">About</a><a href="#research">Research</a><a href="#internships">Experience</a><a href="#resume">Resume</a></div>
+<div><h3>Get in touch</h3><a href="mailto:you@example.com">you@example.com</a><a href="#contact">Contact page</a></div>
+</div><p class="copy">© 2026 Ashikur Rahman</p></footer>
+
+<script>
+const nav=document.getElementById('nav'),menu=document.getElementById('menu');
+function show(){
+  let v=location.hash.slice(1);
+  if(!document.querySelector('[data-v="'+v+'"]'))v='home';
+  document.querySelectorAll('section').forEach(s=>s.classList.toggle('on',s.dataset.v===v));
+  nav.querySelectorAll('a').forEach(a=>a.hash==='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  nav.classList.remove('open');menu.setAttribute('aria-expanded','false');
+  scrollTo(0,0);
+}
+menu.onclick=()=>menu.setAttribute('aria-expanded',nav.classList.toggle('open'));
+addEventListener('hashchange',show);show();
+
+const c=document.getElementById('sky'),x=c.getContext('2d');
+let w,h,pts=[],m={x:-999,y:-999};
+const still=matchMedia('(prefers-reduced-motion:reduce)').matches;
+function size(){w=c.width=innerWidth;h=c.height=innerHeight;
+  pts=Array.from({length:Math.min(90,w*h/14000|0)},()=>({x:Math.random()*w,y:Math.random()*h,dx:Math.random()*.4-.2,dy:Math.random()*.4-.2}));
+  if(still)draw();}
+function line(a,b,d,color){const k=Math.hypot(a.x-b.x,a.y-b.y);if(k<d){x.globalAlpha=1-k/d;x.strokeStyle=color;x.beginPath();x.moveTo(a.x,a.y);x.lineTo(b.x,b.y);x.stroke();}}
+function draw(){x.clearRect(0,0,w,h);
+  pts.forEach((p,i)=>{p.x=(p.x+p.dx+w)%w;p.y=(p.y+p.dy+h)%h;
+    x.globalAlpha=1;x.fillStyle='#8b7bff';x.fillRect(p.x,p.y,2,2);
+    for(let j=i+1;j<pts.length;j++)line(p,pts[j],110,'#4a4480');
+    line(p,m,180,'#3fd8ff');});
+  if(!still)requestAnimationFrame(draw);}
+addEventListener('pointermove',e=>m={x:e.clientX,y:e.clientY});
+addEventListener('resize',size);size();if(!still)draw();
+</script>
+</body>
+</html>
