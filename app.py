@@ -36,11 +36,11 @@ SCHEMA = {
  "software": ("Skills: Engineering and design software", SKILL),
  "office": ("Skills: Office", SKILL),
  "programming": ("Skills: Programming", SKILL),
- "language": ("Skills: Languages", F("name:Name of language|reading:Reading out of 10:number|writing:Writing out of 10:number|speaking:Speaking out of 10:number")),
+ "language": ("Skills: Languages", F("name:Name of language|read:Read:check|write:Write:check|speak:Speak:check")),
 }
 
 def items(kind):
-    return Item.query.filter_by(kind=kind).order_by(Item.id).all()
+    return sorted(Item.query.filter_by(kind=kind).all(), key=lambda i: (i.data.get("order", 10**9), i.id))
 def profile():
     return items("profile")[0]
 
@@ -135,9 +135,19 @@ def admin(page):
         if "delete" in request.form:
             x = db.get_or_404(Item, int(request.form["delete"]))
             if x.kind not in SINGLE: db.session.delete(x)
+        elif "move" in request.form:
+            mid, way = request.form["move"].split(":")
+            rows = items(kind)
+            n = next((k for k, x in enumerate(rows) if x.id == int(mid)), None)
+            if n is not None:
+                m = n - 1 if way == "up" else n + 1
+                if 0 <= m < len(rows): rows[n], rows[m] = rows[m], rows[n]
+                for k, x in enumerate(rows): x.data = {**x.data, "order": k}
         elif kind in kinds:
             it = it or Item(kind=kind)
+            old = it.data or {}
             it.data = {n: request.form.get(n, "").strip() for n,_,t in SCHEMA[kind][1] if t != "file"}
+            if "order" in old: it.data["order"] = old["order"]
             up = request.files.get("file")
             if up and up.filename:
                 name = up.filename[-200:]
@@ -197,7 +207,7 @@ T["research.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_pap
 T["experience_list.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_exp}}</h2>{% for i in items("experience") %}<div class="item"><a href="/experience/{{i.id}}">{{i.data.title}}</a><br>{{i.data.company}} · {{i.data.type}} {{i.data.duration}}</div>{% else %}<p>Coming soon.</p>{% endfor %}{% endblock %}"""
 T["skills.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_skill}}</h2>
 {% for k,l in [("software","Engineering and design software"),("office","Office"),("programming","Programming")] %}<div class="item"><h3>{{l}}</h3>{% for i in items(k) %}<div>{{i.data.name}}{% if i.data.score %} · {{i.data.score}}/10<meter max="10" value="{{i.data.score}}"></meter>{% endif %}</div>{% endfor %}</div>{% endfor %}
-<div class="item"><h3>Languages</h3>{% for i in items("language") %}<b>{{i.data.name}}</b>{% for x in ["reading","writing","speaking"] %}<div>{{x|title}} {{i.data[x]}}/10<meter max="10" value="{{i.data[x]}}"></meter></div>{% endfor %}{% endfor %}</div>{% endblock %}"""
+<div class="item"><h3>Languages</h3>{% for i in items("language") %}<div><b>{{i.data.name}}</b>: {% for x in ["read","write","speak"] %}{{"☑" if i.data[x] else "☐"}} {{x|title}} &nbsp;{% endfor %}</div>{% endfor %}</div>{% endblock %}"""
 T["contact.html"] = """{% extends "base.html" %}{% block m %}<div class="hero"><h2>Contact me</h2>
 {% if ct.email %}<div class="item">Email<br><a href="mailto:{{ct.email}}">{{ct.email}}</a></div>{% endif %}
 {% if ct.phone %}<div class="item">Phone<br><a href="tel:{{ct.phone}}">{{ct.phone}}</a></div>{% endif %}
@@ -218,11 +228,11 @@ T["admin.html"] = """{% extends "base.html" %}{% block m %}<h2>Dashboard: {{page
 {% if kinds|length > 1 %}<form><select name="kind" onchange="this.form.submit()">{% for k in kinds %}<option value="{{k}}" {{"selected" if k==kind}}>{{schema[k][0]}}</option>{% endfor %}</select></form>{% endif %}
 {% if kind %}<form method="post" enctype="multipart/form-data"><input type="hidden" name="csrf" value="{{session.csrf}}">
 {% for n,l,t in schema[kind][1] %}{% set v = it.data.get(n,"") if it else "" %}<label>{{l}}
-{% if t=="area" %}<textarea name="{{n}}" rows="4">{{v}}</textarea>{% elif t=="select" %}<select name="{{n}}">{% for o in ["Internship","Job"] %}<option {{"selected" if o==v}}>{{o}}</option>{% endfor %}</select>
+{% if t=="check" %}<input type="checkbox" name="{{n}}" value="yes" style="width:auto;margin:0 16px 14px 8px" {{"checked" if v}}>{% elif t=="area" %}<textarea name="{{n}}" rows="4">{{v}}</textarea>{% elif t=="select" %}<select name="{{n}}">{% for o in ["Internship","Job"] %}<option {{"selected" if o==v}}>{{o}}</option>{% endfor %}</select>
 {% elif t=="file" %}<input type="file" name="file">{% if it and it.filename %}<small>Current: {{it.filename}}</small>{% endif %}
 {% else %}<input name="{{n}}" type="{{t}}" value="{{v}}" {% if t=="number" %}min="0" max="10" step="0.5" required{% endif %}>{% endif %}</label>{% endfor %}
 <button>Save</button></form>{% if kind not in ["profile","cvphoto","contact"] %}{% for i in rows %}<div class="item"><a href="/admin/{{page}}?edit={{i.id}}">Edit: {{i.data.title or i.data.company or i.data.school or i.data.name}}</a>
-<form method="post" action="/admin/{{page}}?kind={{kind}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{i.id}}" onclick="return confirm('Delete?')">Delete</button></form></div>{% endfor %}{% endif %}
+<form method="post" action="/admin/{{page}}?kind={{kind}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="move" value="{{i.id}}:up">↑ Up</button><button name="move" value="{{i.id}}:down">↓ Down</button><button name="delete" value="{{i.id}}" onclick="return confirm('Delete?')">Delete</button></form></div>{% endfor %}{% endif %}
 {% else %}{% for r in reqs %}<div class="item">{{r.data.paper}}<br>{{r.data.name}}, {{r.data.email}}<br>{{r.data.message}}
 <form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{r.id}}">Delete</button></form></div>{% else %}<p>No requests yet.</p>{% endfor %}{% endif %}{% endblock %}"""
 
@@ -235,7 +245,7 @@ T["cv.html"] = """<!doctype html><meta charset="utf-8"><meta name="viewport" con
 {% if items("paper") %}<h2>Publications</h2>{% for i in items("paper") %}<p>{{i.data.authors}} ({{i.data.year}}). <b>{{i.data.title}}</b>. {{i.data.venue}}</p>{% endfor %}{% endif %}
 <h2>Experience</h2>{% for i in items("experience") %}<p><b>{{i.data.title}}</b>, {{i.data.company}} {{i.data.duration}}<br>{{i.data.details}}</p>{% endfor %}
 <h2>Skills</h2>{% for k in ["software","office","programming"] %}<p>{% for i in items(k) %}{{i.data.name}}{{", " if not loop.last}}{% endfor %}</p>{% endfor %}
-{% if items("language") %}<h2>Languages</h2>{% for i in items("language") %}<p>{{i.data.name}}: reading {{i.data.reading}}/10, writing {{i.data.writing}}/10, speaking {{i.data.speaking}}/10</p>{% endfor %}{% endif %}
+{% if items("language") %}<h2>Languages</h2>{% for i in items("language") %}<p>{{i.data.name}}: {% for x in ["read","write","speak"] if i.data[x] %}{{x|title}}{{", " if not loop.last}}{% endfor %}</p>{% endfor %}{% endif %}
 {% if items("other") %}<h2>Activities</h2>{% for i in items("other") %}<p><b>{{i.data.school}}</b> {{i.data.years}}<br>{{i.data.details}}</p>{% endfor %}{% endif %}"""
 app.jinja_loader = DictLoader(T)
 
