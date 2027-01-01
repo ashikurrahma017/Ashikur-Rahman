@@ -1,4 +1,5 @@
 import os, secrets, time
+import segno
 from flask import Flask, request, session, redirect, abort, render_template, Response
 from flask_sqlalchemy import SQLAlchemy
 from jinja2 import DictLoader
@@ -25,7 +26,9 @@ def F(s):
     return [tuple((x.split(":") + ["text"])[:3]) for x in s.split("|")]
 SKILL = F("name:Name|score:Skill out of 10:number")
 SCHEMA = {
- "profile": ("Profile, photo and all headings", F("name:Name|headline:Headline:area|about:About me:area|location:Location|email:Email|phone:Phone|links:Links (one per line):area|h_about:About heading|h_exp:Experience heading|h_paper:Research heading|h_skill:Skills heading|footer:Footer text|file:Photo (JPG or PNG):file")),
+ "profile": ("Profile, photo and all headings", F("name:Name|headline:Headline:area|about:About me:area|location:Location|h_about:About heading|h_exp:Experience heading|h_paper:Research heading|h_skill:Skills heading|footer:Footer text|file:Photo (JPG or PNG):file")),
+ "cvphoto": ("CV photo (optional, otherwise the profile photo is used)", F("file:CV photo (JPG or PNG):file")),
+ "contact": ("Contact and social media", F("email:Gmail / email|phone:Phone|whatsapp:WhatsApp number with country code|facebook:Facebook link|linkedin:LinkedIn link|github:GitHub link|scholar:Google Scholar link|instagram:Instagram link|youtube:YouTube link|other:Other link")),
  "education": ("About: Education", F("school:School or college name|degree:Degree or exam|years:Years|result:Result|details:Other details:area")),
  "other": ("About: Other (club or institution)", F("school:Club or institution name|details:Details:area|years:Duration")),
  "experience": ("Experience", F("type:Job or internship:select|company:Company name|title:Project or job title|duration:Duration|details:Project details:area|report:Report as text:area|file:Report file (PDF, Word, etc.):file")),
@@ -41,6 +44,21 @@ def items(kind):
 def profile():
     return items("profile")[0]
 
+SINGLE = ("profile", "cvphoto", "contact")
+def single(kind):
+    it = Item.query.filter_by(kind=kind).order_by(Item.id).first()
+    if not it:
+        it = Item(kind=kind, data={}); db.session.add(it); db.session.commit()
+    return it
+
+@app.context_processor
+def shared():
+    ct = single("contact").data
+    web = lambda u: u if u.startswith(("https://", "http://")) else "https://" + u
+    socials = [(n, web(ct[k])) for k, n in [("facebook","Facebook"),("linkedin","LinkedIn"),("github","GitHub"),("scholar","Google Scholar"),("instagram","Instagram"),("youtube","YouTube"),("other","Website")] if ct.get(k)]
+    wa = "".join(x for x in ct.get("whatsapp", "") if x.isdigit())
+    return dict(ct=ct, socials=socials, wa=wa, items=items)
+
 def seed():
     db.session.add(Item(kind="profile", data=dict(name="Your Name", headline="", about="", location="", email="", phone="", links="",
         h_about="About me", h_exp="Experience", h_paper="Research papers", h_skill="Skills", footer="")))
@@ -53,7 +71,11 @@ def csrf():
 
 @app.route("/")
 def home():
-    return render_template("home.html", p=profile(), items=items)
+    return render_template("home.html", p=profile())
+
+@app.route("/<any(about, research, experience, skills, contact):page>")
+def public(page):
+    return render_template("experience_list.html" if page == "experience" else page + ".html", p=profile())
 
 @app.route("/<any(experience, paper):kind>/<int:i>", methods=["GET","POST"])
 def detail(kind, i):
@@ -78,7 +100,10 @@ def file(i):
 
 @app.route("/cv")
 def cv():
-    return render_template("cv.html", p=profile(), items=items)
+    site = os.environ.get("SITE_URL", "https://ashikurrahman.onrender.com/")
+    cp = single("cvphoto")
+    return render_template("cv.html", p=profile(), site=site, qr=segno.make(site).svg_data_uri(scale=4),
+        photo=cp if cp.filename else profile())
 
 @app.route("/login", methods=["GET","POST"])
 def login():
@@ -89,7 +114,7 @@ def login():
         time.sleep(2)
     return render_template("login.html", p=profile())
 
-PAGES = {"profile": ["profile"], "about": ["education", "other"], "experience": ["experience"],
+PAGES = {"profile": ["profile", "cvphoto"], "contact": ["contact"], "about": ["education", "other"], "experience": ["experience"],
          "research": ["paper"], "skills": ["software", "office", "programming", "language"], "requests": []}
 
 @app.route("/admin")
@@ -105,18 +130,18 @@ def admin(page):
     it = db.get_or_404(Item, edit) if edit else None
     kind = it.kind if it else request.args.get("kind", kinds[0] if kinds else "")
     if kinds and kind not in kinds: abort(404)
-    if kind == "profile": it = profile()
+    if kind in SINGLE: it = single(kind)
     if request.method == "POST":
         if "delete" in request.form:
             x = db.get_or_404(Item, int(request.form["delete"]))
-            if x.kind != "profile": db.session.delete(x)
+            if x.kind not in SINGLE: db.session.delete(x)
         elif kind in kinds:
             it = it or Item(kind=kind)
             it.data = {n: request.form.get(n, "").strip() for n,_,t in SCHEMA[kind][1] if t != "file"}
             up = request.files.get("file")
             if up and up.filename:
                 name = up.filename[-200:]
-                if kind == "profile" and name.rsplit(".",1)[-1].lower() not in ("jpg","jpeg","png"): abort(400)
+                if kind in ("profile", "cvphoto") and name.rsplit(".",1)[-1].lower() not in ("jpg","jpeg","png"): abort(400)
                 it.filename, it.blob = name, up.read()
             db.session.add(it)
         db.session.commit()
@@ -127,23 +152,34 @@ def admin(page):
 T = {}
 T["base.html"] = """<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{{p.data.name}}</title><style>
-*{box-sizing:border-box}body{margin:0;background:#000;color:#f5f5f7;font:17px/1.6 system-ui,sans-serif}
-canvas{position:fixed;inset:0;z-index:-1}a{color:#3fd8ff}main,header,footer{max-width:900px;margin:auto;padding:20px}
-header{display:flex;flex-wrap:wrap;gap:16px}header b{margin-right:auto}header a{text-decoration:none}
-h1{font-size:clamp(2.6rem,10vw,5rem);line-height:1.1;background:linear-gradient(90deg,#8b7bff,#3fd8ff,#ff6fb5);-webkit-background-clip:text;color:transparent;margin:0}
-h2{margin-top:56px}.item{border-top:1px solid #292933;padding:14px 0}.pre{white-space:pre-line}
-input,select,textarea,button{width:100%;padding:10px;margin:4px 0 14px;background:#0d0d12;color:#fff;border:1px solid #383844;border-radius:8px;font:inherit}
-button,.btn{width:auto;display:inline-block;background:#f5f5f7;color:#000;padding:10px 20px;border-radius:99px;cursor:pointer;text-decoration:none}
-.photo{position:relative;width:240px;height:240px;margin:20px auto;border:3px solid #8b7bff;border-radius:50%}
-.photo img{width:100%;height:100%;object-fit:cover;border-radius:50%}
-.photo i{position:absolute;top:30%;width:50px;height:50px;border:3px solid #3fd8ff;border-radius:50%;animation:roam 6s linear infinite}
-.photo i+i{top:60%;width:32px;height:32px;border-color:#ff6fb5;animation-delay:-3s}
-@keyframes roam{0%{left:-10%;opacity:0}20%,80%{opacity:1}100%{left:90%;opacity:0}}
-meter{width:100%}footer{border-top:2px solid #8b7bff;text-align:center;margin-top:60px}iframe{width:100%;height:75vh;border:0}
+*{box-sizing:border-box}html{-webkit-text-size-adjust:100%}body{margin:0;background:#000;color:#eee;font:17px/1.65 system-ui,sans-serif;overflow-x:hidden;overflow-wrap:anywhere}
+canvas{position:fixed;inset:0;z-index:-1}img{max-width:100%}a{color:#d9b978}
+header,main,.wrap{max-width:960px;margin:auto;padding:18px 20px}main{min-height:75vh}
+header{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between}header b{font:700 1.25rem Georgia,serif}
+nav a{color:#bbb;text-decoration:none;margin-left:22px}nav a.on{color:#d9b978;border-bottom:1px solid}
+#mb{display:none}h1,h2,h3{font-family:Georgia,serif;line-height:1.2}h1{font-size:clamp(2.2rem,8vw,4rem);margin:20px 0 8px}
+.hero{text-align:center}.item{border:1px solid #262626;border-radius:14px;background:#0a0a0acc;padding:18px;margin:14px 0}.pre{white-space:pre-line}
+input,select,textarea{width:100%;padding:11px;margin:4px 0 14px;background:#0d0d10;color:#fff;border:1px solid #333;border-radius:8px;font:inherit}
+button,.btn{display:inline-block;margin:4px;padding:10px 22px;border:1px solid #d9b978;border-radius:99px;background:#d9b978;color:#000;font:inherit;text-decoration:none;cursor:pointer}
+.stage{position:relative;width:min(320px,86vw);aspect-ratio:1;margin:10px auto}
+.stage img{position:absolute;inset:14%;width:72%;height:72%;object-fit:cover;border-radius:50%;border:2px solid #d9b978}
+.orbit{position:absolute;inset:0;animation:spin 18s linear infinite}
+.orbit i{position:absolute;inset:0;transform:rotate(var(--r))}
+.orbit i::after{content:"";position:absolute;left:calc(50% - 1.5px);top:3%;width:3px;height:9%;border-radius:3px;background:linear-gradient(#3fd8ff,#d9b978);transform-origin:bottom;animation:beat 1.2s ease-in-out infinite alternate;animation-delay:var(--d)}
+@keyframes spin{to{transform:rotate(360deg)}}@keyframes beat{from{transform:scaleY(.2)}to{transform:scaleY(1)}}
+meter{width:100%}iframe{width:100%;height:70vh;border:0}
+footer{margin-top:70px;border-top:1px solid #d9b97855;background:linear-gradient(#0c0a07,#000);text-align:center;font-family:Georgia,serif}
+footer h2{color:#d9b978;letter-spacing:.08em;margin:18px 0 6px}footer p{color:#999}footer a{display:inline-block;margin:6px 12px;text-decoration:none}
+.line{width:70px;height:1px;background:#d9b978;margin:18px auto}
+@media(max-width:720px){ #mb{display:block}nav{display:none;width:100%}nav.open{display:block}nav a{display:block;margin:0;padding:10px 0}}
+@media(prefers-reduced-motion:reduce){.orbit,.orbit i::after{animation:none}}
 </style><canvas id="c"></canvas>
-<header><b>{{p.data.name}}</b><a href="/#about">About</a><a href="/#research">Research</a><a href="/#experience">Experience</a><a href="/#skills">Skills</a><a href="/cv">CV</a></header>
+<header><b>{{p.data.name}}</b><button id="mb" onclick="document.querySelector('nav').classList.toggle('open')">Menu</button>
+<nav>{% for u,l in [("/","Home"),("/about","About"),("/research","Research"),("/experience","Experience"),("/skills","Skills"),("/contact","Contact"),("/cv","CV")] %}<a href="{{u}}" class="{{'on' if request.path==u}}">{{l}}</a>{% endfor %}</nav></header>
 <main>{% block m %}{% endblock %}</main>
-<footer><p>{{p.data.footer}}</p><p>{{p.data.name}} · {{p.data.location}} · {{p.data.email}}</p><a href="/admin">Dashboard</a></footer>
+<footer><div class="wrap"><h2>{{p.data.name}}</h2><p>{{p.data.footer}}</p><div class="line"></div>
+<div><a href="/about">About</a><a href="/research">Research</a><a href="/experience">Experience</a><a href="/contact">Contact</a></div>
+<div>{% for n,u in socials %}<a href="{{u}}">{{n}}</a>{% endfor %}</div><p><small>© {{p.data.name}} · {{p.data.location}}</small></p></div></footer>
 <script>
 const c=document.getElementById('c'),x=c.getContext('2d');let P=[],m={x:-999,y:-999};
 function size(){c.width=innerWidth;c.height=innerHeight;P=Array.from({length:Math.min(80,innerWidth*innerHeight/15000|0)},()=>[Math.random()*c.width,Math.random()*c.height,Math.random()*.4-.2,Math.random()*.4-.2])}
@@ -152,21 +188,21 @@ for(const b of [...P.slice(i+1),[m.x,m.y]]){const d=Math.hypot(a[0]-b[0],a[1]-b[
 onresize=size;onpointermove=e=>m={x:e.clientX,y:e.clientY};size();draw()
 </script></html>"""
 
-T["home.html"] = """{% extends "base.html" %}{% block m %}
-{% if p.filename %}<div class="photo"><img src="/file/{{p.id}}" alt="{{p.data.name}}"><i></i><i></i></div>{% endif %}
-<h1>{{p.data.name}}</h1><p class="pre">{{p.data.headline}}</p>
-<h2 id="about">{{p.data.h_about}}</h2><p class="pre">{{p.data.about}}</p>
-{% for k in ["education","other"] %}{% for i in items(k) %}<div class="item"><b>{{i.data.school}}</b><br>{{i.data.degree}} {{i.data.years}} {{i.data.result}}<div class="pre">{{i.data.details}}</div></div>{% endfor %}{% endfor %}
-<h2 id="research">{{p.data.h_paper}}</h2>
-{% for i in items("paper") %}<div class="item"><a href="/paper/{{i.id}}">{{i.data.title}}</a><br>{{i.data.authors}} · {{i.data.year}}</div>{% else %}<p>Coming soon.</p>{% endfor %}
-<h2 id="experience">{{p.data.h_exp}}</h2>
-{% for i in items("experience") %}<div class="item"><a href="/experience/{{i.id}}">{{i.data.title}}</a><br>{{i.data.company}} · {{i.data.type}} {{i.data.duration}}</div>{% endfor %}
-<h2 id="skills">{{p.data.h_skill}}</h2>
-{% for k,l in [("software","Engineering and design software"),("office","Office"),("programming","Programming")] %}<h3>{{l}}</h3>
-{% for i in items(k) %}<div>{{i.data.name}}{% if i.data.score %} · {{i.data.score}}/10<meter max="10" value="{{i.data.score}}"></meter>{% endif %}</div>{% endfor %}{% endfor %}
-<h3>Languages</h3>{% for i in items("language") %}<div class="item"><b>{{i.data.name}}</b>{% for s in ["reading","writing","speaking"] %}<div>{{s|title}} {{i.data[s]}}/10<meter max="10" value="{{i.data[s]}}"></meter></div>{% endfor %}</div>{% endfor %}
-{% endblock %}"""
-
+T["home.html"] = """{% extends "base.html" %}{% block m %}<div class="hero">
+{% if p.filename %}<div class="stage"><div class="orbit">{% for n in range(60) %}<i style="--r:{{n*6}}deg;--d:-{{(n*7)%12/10}}s"></i>{% endfor %}</div><img src="/file/{{p.id}}" alt="{{p.data.name}}"></div>{% endif %}
+<h1>{{p.data.name}}</h1><p class="pre">{{p.data.headline}}</p><a class="btn" href="/research">My research</a><a class="btn" href="/contact">Contact me</a></div>{% endblock %}"""
+T["about.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_about}}</h2><p class="pre">{{p.data.about}}</p>
+{% for k in ["education","other"] %}{% for i in items(k) %}<div class="item"><b>{{i.data.school}}</b><br>{{i.data.degree}} {{i.data.years}} {{i.data.result}}<div class="pre">{{i.data.details}}</div></div>{% endfor %}{% endfor %}{% endblock %}"""
+T["research.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_paper}}</h2>{% for i in items("paper") %}<div class="item"><a href="/paper/{{i.id}}">{{i.data.title}}</a><br>{{i.data.authors}} · {{i.data.year}}</div>{% else %}<p>Coming soon.</p>{% endfor %}{% endblock %}"""
+T["experience_list.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_exp}}</h2>{% for i in items("experience") %}<div class="item"><a href="/experience/{{i.id}}">{{i.data.title}}</a><br>{{i.data.company}} · {{i.data.type}} {{i.data.duration}}</div>{% else %}<p>Coming soon.</p>{% endfor %}{% endblock %}"""
+T["skills.html"] = """{% extends "base.html" %}{% block m %}<h2>{{p.data.h_skill}}</h2>
+{% for k,l in [("software","Engineering and design software"),("office","Office"),("programming","Programming")] %}<div class="item"><h3>{{l}}</h3>{% for i in items(k) %}<div>{{i.data.name}}{% if i.data.score %} · {{i.data.score}}/10<meter max="10" value="{{i.data.score}}"></meter>{% endif %}</div>{% endfor %}</div>{% endfor %}
+<div class="item"><h3>Languages</h3>{% for i in items("language") %}<b>{{i.data.name}}</b>{% for x in ["reading","writing","speaking"] %}<div>{{x|title}} {{i.data[x]}}/10<meter max="10" value="{{i.data[x]}}"></meter></div>{% endfor %}{% endfor %}</div>{% endblock %}"""
+T["contact.html"] = """{% extends "base.html" %}{% block m %}<div class="hero"><h2>Contact me</h2>
+{% if ct.email %}<div class="item">Email<br><a href="mailto:{{ct.email}}">{{ct.email}}</a></div>{% endif %}
+{% if ct.phone %}<div class="item">Phone<br><a href="tel:{{ct.phone}}">{{ct.phone}}</a></div>{% endif %}
+{% if wa %}<div class="item">WhatsApp<br><a href="https://wa.me/{{wa}}">{{ct.whatsapp}}</a></div>{% endif %}
+{% for n,u in socials %}<a class="btn" href="{{u}}">{{n}}</a>{% endfor %}</div>{% endblock %}"""
 T["paper.html"] = """{% extends "base.html" %}{% block m %}<h2>{{d.title}}</h2><p>{{d.authors}}</p><p>{{d.venue}} · {{d.year}}</p><h3>Abstract</h3><p class="pre">{{d.abstract}}</p>
 {% if d.link.startswith("https://") or d.link.startswith("http://") %}<p><a href="{{d.link}}">View publication</a></p>{% endif %}
 {% if sent %}<p><b>Your request has been sent.</b></p>{% else %}<details><summary class="btn">Request for full paper</summary>
@@ -185,14 +221,16 @@ T["admin.html"] = """{% extends "base.html" %}{% block m %}<h2>Dashboard: {{page
 {% if t=="area" %}<textarea name="{{n}}" rows="4">{{v}}</textarea>{% elif t=="select" %}<select name="{{n}}">{% for o in ["Internship","Job"] %}<option {{"selected" if o==v}}>{{o}}</option>{% endfor %}</select>
 {% elif t=="file" %}<input type="file" name="file">{% if it and it.filename %}<small>Current: {{it.filename}}</small>{% endif %}
 {% else %}<input name="{{n}}" type="{{t}}" value="{{v}}" {% if t=="number" %}min="0" max="10" step="0.5" required{% endif %}>{% endif %}</label>{% endfor %}
-<button>Save</button></form>{% if kind!="profile" %}{% for i in rows %}<div class="item"><a href="/admin/{{page}}?edit={{i.id}}">Edit: {{i.data.title or i.data.company or i.data.school or i.data.name}}</a>
+<button>Save</button></form>{% if kind not in ["profile","cvphoto","contact"] %}{% for i in rows %}<div class="item"><a href="/admin/{{page}}?edit={{i.id}}">Edit: {{i.data.title or i.data.company or i.data.school or i.data.name}}</a>
 <form method="post" action="/admin/{{page}}?kind={{kind}}"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{i.id}}" onclick="return confirm('Delete?')">Delete</button></form></div>{% endfor %}{% endif %}
 {% else %}{% for r in reqs %}<div class="item">{{r.data.paper}}<br>{{r.data.name}}, {{r.data.email}}<br>{{r.data.message}}
 <form method="post"><input type="hidden" name="csrf" value="{{session.csrf}}"><button name="delete" value="{{r.id}}">Delete</button></form></div>{% else %}<p>No requests yet.</p>{% endfor %}{% endif %}{% endblock %}"""
 
 T["cv.html"] = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>CV {{p.data.name}}</title>
 <style>body{max-width:780px;margin:auto;padding:24px;font:15px/1.5 Georgia,serif;background:#fff;color:#111}h2{border-bottom:1px solid #111;font-size:1.1rem}.pre{white-space:pre-line}@media print{button{display:none}}</style>
-<button onclick="print()">Save as PDF / Print</button><h1>{{p.data.name}}</h1><p>{{[p.data.location,p.data.email,p.data.phone]|select|join(" | ")}}</p><p class="pre">{{p.data.links}}</p><p>{{p.data.headline}}</p>
+<style>.top{display:flex;gap:16px;align-items:flex-start}.top>div{flex:1}.top img{width:110px;height:130px;object-fit:cover}.top .qr img{width:100px;height:100px}.qr{text-align:center;font-size:10px;width:110px}.top .qr{flex:none}@media(max-width:560px){.top{flex-wrap:wrap;justify-content:flex-end}.top>div:first-child{flex:1 1 100%}}@page{margin:14mm}</style>
+<button onclick="print()">Save as PDF / Print</button><div class="top"><div><h1>{{p.data.name}}</h1><p>{{p.data.location}}<br>{{ct.email}}<br>{{ct.phone}}</p><p>{% for n,u in socials %}{{n}}: {{u}}<br>{% endfor %}</p><p>{{p.data.headline}}</p></div>
+{% if photo.filename %}<img src="/file/{{photo.id}}" alt="Photo">{% endif %}<div class="qr"><img src="{{qr}}" alt="QR code for my website"><br>Scan to visit my website</div></div>
 <h2>Education</h2>{% for i in items("education") %}<p><b>{{i.data.school}}</b>, {{i.data.degree}} {{i.data.years}} {{i.data.result}}<br>{{i.data.details}}</p>{% endfor %}
 {% if items("paper") %}<h2>Publications</h2>{% for i in items("paper") %}<p>{{i.data.authors}} ({{i.data.year}}). <b>{{i.data.title}}</b>. {{i.data.venue}}</p>{% endfor %}{% endif %}
 <h2>Experience</h2>{% for i in items("experience") %}<p><b>{{i.data.title}}</b>, {{i.data.company}} {{i.data.duration}}<br>{{i.data.details}}</p>{% endfor %}
